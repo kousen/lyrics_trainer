@@ -36,7 +36,9 @@ jobs:
       
     - name: Comment PR with test results
       uses: actions/github-script@v7
-      if: always()
+      # Dependabot PRs get a read-only GITHUB_TOKEN, so this comment write 403s
+      # and the whole check reports failure even when every test passed.
+      if: always() && github.actor != 'dependabot[bot]'
       with:
         script: |
           const fs = require('fs');
@@ -54,9 +56,14 @@ jobs:
           
           comment += '\n💡 Full test suite will run when merged to main.';
           
-          github.rest.issues.createComment({
-            issue_number: context.issue.number,
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            body: comment
-          });
+          try {
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+          } catch (error) {
+            // Never fail the check just because the summary comment could not be posted.
+            core.warning(`Could not post PR comment: ${error.message}`);
+          }
